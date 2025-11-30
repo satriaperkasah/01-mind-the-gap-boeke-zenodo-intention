@@ -1,4 +1,4 @@
-#   python tools/zenodo_vru_explore.py --subset cyclists --root data/cyclists --mode stats
+#   python3 tools/zenodo_vru_explore.py --subset cyclists --root data/cyclists --mode stats
 #   python tools/zenodo_vru_explore.py --subset pedestrians --root data/pedestrians --mode show --split train
 import argparse, os, random, sys
 import numpy as np
@@ -32,7 +32,7 @@ def open_zarr(root):
             break
 
     if train_path is None and test_path is None:
-        print(f"[!] No zarr found under {root}. Expected e.g. training_validation.zarr or test.zarr.")
+        print(f"No zarr found under {root}. like training_validation.zarr or test.zarr.")
         sys.exit(1)
     return (zarr.open(train_path, mode='r') if train_path else None,
             zarr.open(test_path, mode='r') if test_path else None)
@@ -77,18 +77,42 @@ def one_hot_to_label(sample_dict):
     return "none"
 
 def plot_sample(ds, idx):
-    future = ds["pos_trajectories"][idx]           # [T_fut, 2]
-    past_pose = ds["pre_trajectories_and_poses"][idx]  # [T_past, 13, 3]
+    # --- DEBUG: show shapes so we know what we have ---
+    future_flat = ds["pos_trajectories"][idx]          # shape should be (126,)
+    print("future_flat shape:", future_flat.shape)
+
+    past_flat = ds["pre_trajectories_and_poses"][idx]  # shape should be (25, 39)
+    print("past_flat shape:", past_flat.shape)
+
+    # --- RESHAPE ---
+    # pos_trajectories: 126 = 63 time steps * 2 coords (x, y)
+    future = np.array(future_flat).reshape(-1, 2)      # [T_fut, 2]
+    # pre_trajectories_and_poses: 39 = 13 joints * 3 coords
+    past_flat = np.array(past_flat)
+    past_pose = past_flat.reshape(past_flat.shape[0], 13, 3)  # [T_past, 13, 3]
+
+    # Labels
     labels = {k: bool(ds[k][idx]) for k in LABEL_KEYS}
     title = f"Label: {one_hot_to_label(labels)}  (idx {idx})"
 
-    # Plot future XY and a past joint (0)
-    plt.figure(figsize=(6,6))
-    plt.plot(future[:,0], future[:,1], marker='o', label="future (x,y)")
-    joint0 = past_pose[:,0,:2]
-    plt.plot(joint0[:,0], joint0[:,1], marker='x', alpha=0.7, label="past joint0")
-    plt.axis('equal'); plt.xlabel("x [m]"); plt.ylabel("y [m]"); plt.title(title); plt.legend()
-    plt.tight_layout(); plt.show()
+    # --- PLOT ---
+    plt.figure(figsize=(6, 6))
+
+    # future trajectory (x, y)
+    plt.plot(future[:, 0], future[:, 1], marker='o', label="future (x,y)")
+
+    # past joint 0 (x, y)
+    joint0 = past_pose[:, 0, :2]
+    plt.plot(joint0[:, 0], joint0[:, 1], marker='x', alpha=0.7, label="past joint0")
+
+    plt.axis('equal')
+    plt.xlabel("x [m]")
+    plt.ylabel("y [m]")
+    plt.title(title)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+
 
 def main():
     ap = argparse.ArgumentParser()
